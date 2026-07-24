@@ -1,0 +1,19 @@
+Feature importances (what the model actually used):
+
+  green_ratio          0.1110
+  brown_ratio          0.0951
+  hue_mean             0.0920
+  val_std              0.0892
+  hue_std              0.0797
+  largest_blob_frac    0.0703
+  yellow_ratio         0.0646
+  lesion_blob_count    0.0645
+  lesion_area_frac     0.0645
+  leaf_fraction        0.0497
+  orange_speckle       0.0494
+  hole_fraction        0.0487
+  laplacian_var        0.0345
+  dark_ratio           0.0340
+  edge_density         0.0325
+  val_mean             0.0193
+  sat_mean             0.0009

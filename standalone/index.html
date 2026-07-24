@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="en" data-lang="en">
+<head>
+<meta charset="utf-8">
+<!-- viewport-fit=cover + the safe-area insets in CSS = the shutter button does
+     not sit under the gesture bar on modern Androids. -->
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0d4526">
+<meta name="description" content="KrishiNetra - offline crop disease detection that runs entirely on your phone.">
+<title>कृषि नेत्र · KrishiNetra</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="style.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><text y='26' font-size='26'>🌿</text></svg>">
+</head>
+<body>
+
+<div id="app">
+
+  <!-- ================= TOP BAR ================= -->
+  <header class="topbar">
+    <div class="brand">
+      <svg class="mark" viewBox="0 0 32 32" aria-hidden="true">
+        <path d="M27 5C13 5 6 12 6 21c0 2 .4 3.7 1 5l2.6-2.6C10.6 15.6 17 10 27 9.4z"/>
+        <path class="mark-stem" d="M5 28C7 20 13 14 22 11"/>
+      </svg>
+      <div class="brand-text">
+        <strong data-i18n="app.name">KrishiNetra</strong>
+        <span data-i18n="app.tag">crop doctor · works offline</span>
+      </div>
+    </div>
+
+    <div class="topbar-right">
+      <button id="langBtn" class="lang-btn" type="button" aria-label="Change language">
+        <span id="langLabel">हिं</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- status strip: engine + connectivity. This is the "edge computing" tell. -->
+  <div class="statusstrip" id="statusStrip">
+    <span class="pill pill-engine" id="enginePill" title="Which inference backend is loaded">
+      <i class="dot"></i><span id="engineText">loading…</span>
+    </span>
+    <span class="pill" id="netPill">
+      <i class="dot"></i><span id="netText" data-i18n="status.offline">OFFLINE</span>
+    </span>
+    <span class="pill pill-sync" id="syncPill" hidden>
+      <span id="syncText">0</span>&nbsp;<span data-i18n="status.queued">queued</span>
+    </span>
+  </div>
+
+  <!-- ================= SCAN VIEW ================= -->
+  <main id="view-scan" class="view is-active">
+
+    <div class="viewport" id="viewport">
+      <video id="cam" playsinline autoplay muted></video>
+      <canvas id="overlay"></canvas>
+
+      <!-- shown before the camera starts, and on any camera error -->
+      <div class="vp-cover" id="camCover">
+        <div class="vp-cover-inner">
+          <svg class="vp-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4 7h3l1.6-2h6.8L17 7h3v12H4z"/><circle cx="12" cy="13" r="3.6"/>
+          </svg>
+          <p id="camCoverMsg" data-i18n="cam.idle">Point the camera at one leaf</p>
+          <p id="camCoverHint" class="vp-cover-hint" data-i18n="cam.idleHint">Tap below to start. Nothing is uploaded — it all runs on this phone.</p>
+          <button class="btn btn-primary btn-lg" id="startCamBtn" type="button" data-i18n="cam.start">Start camera</button>
+        </div>
+      </div>
+
+      <!-- live coaching chip: the humanised error states live here -->
+      <div class="coach" id="coach" hidden><span id="coachText"></span></div>
+
+      <div class="shot-flash" id="shotFlash" aria-hidden="true"></div>
+    </div>
+
+    <!-- crop selector: constrains the diagnosis to the right crop. This is the
+         single biggest accuracy lever - without it a corn leaf can be scored
+         against tomato/potato diseases and mislabelled. -->
+    <div class="cropbar" id="cropbar" role="group" aria-label="Select crop">
+      <button class="crop-chip is-active" data-crop="auto" type="button">🔎 <span data-i18n="crop.auto">Auto</span></button>
+      <button class="crop-chip" data-crop="Tomato" type="button">🍅 <span data-i18n="crop.tomato">Tomato</span></button>
+      <button class="crop-chip" data-crop="Potato" type="button">🥔 <span data-i18n="crop.potato">Potato</span></button>
+      <button class="crop-chip" data-crop="Rice" type="button">🌾 <span data-i18n="crop.rice">Rice</span></button>
+      <button class="crop-chip" data-crop="Wheat" type="button">🌿 <span data-i18n="crop.wheat">Wheat</span></button>
+      <button class="crop-chip" data-crop="Maize" type="button">🌽 <span data-i18n="crop.maize">Maize</span></button>
+      <button class="crop-chip" data-crop="Cotton" type="button">☁️ <span data-i18n="crop.cotton">Cotton</span></button>
+    </div>
+
+    <!-- live telemetry: sharpness / light / leaf coverage / loop time -->
+    <div class="telemetry" id="telemetry">
+      <div class="tele"><span class="tele-k" data-i18n="tele.sharp">sharp</span><span class="tele-v" id="tSharp">—</span></div>
+      <div class="tele"><span class="tele-k" data-i18n="tele.light">light</span><span class="tele-v" id="tLight">—</span></div>
+      <div class="tele"><span class="tele-k" data-i18n="tele.leaf">leaf</span><span class="tele-v" id="tLeaf">—</span></div>
+      <div class="tele"><span class="tele-k" data-i18n="tele.loop">loop</span><span class="tele-v" id="tLoop">—</span></div>
+    </div>
+
+    <!-- ================= CONTROLS ================= -->
+    <div class="controls">
+      <button class="ctl" id="uploadBtn" type="button">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 16v3h16v-3M12 4v11M12 4l-4 4M12 4l4 4"/></svg>
+        <span data-i18n="ctl.upload">Gallery</span>
+      </button>
+
+      <button class="shutter" id="shutterBtn" type="button" aria-label="Scan leaf" disabled>
+        <span class="shutter-ring"></span>
+        <span class="shutter-core"></span>
+        <span class="shutter-label" data-i18n="ctl.scan">SCAN</span>
+      </button>
+
+      <button class="ctl" id="torchBtn" type="button" disabled>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 5 13h5l-1 9 8-11h-5z"/></svg>
+        <span data-i18n="ctl.flash">Flash</span>
+      </button>
+
+      <input type="file" id="fileInput" accept="image/*" hidden>
+    </div>
+
+    <div class="controls-sub">
+      <button class="chip-btn" id="switchCamBtn" type="button" disabled>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9a8 8 0 0 1 13-4M20 15a8 8 0 0 1-13 4M17 5h3V2M7 19H4v3"/></svg>
+        <span data-i18n="ctl.flip">Flip</span>
+      </button>
+      <button class="chip-btn" id="guideBtn" type="button" aria-pressed="true">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V4h4M20 8V4h-4M4 16v4h4M20 16v4h-4"/></svg>
+        <span data-i18n="ctl.guide">Guide box</span>
+      </button>
+      <button class="chip-btn" id="stopCamBtn" type="button" disabled>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
+        <span data-i18n="ctl.stop">Stop</span>
+      </button>
+    </div>
+
+    <p class="privacy-note" data-i18n="privacy">🔒 Photos never leave this phone. No internet needed after the first load.</p>
+  </main>
+
+  <!-- ================= HISTORY VIEW ================= -->
+  <section id="view-history" class="view">
+    <h2 class="view-title" data-i18n="hist.title">Previous scans</h2>
+    <div id="historyList" class="hist-list"></div>
+    <div class="hist-empty" id="histEmpty">
+      <p data-i18n="hist.empty">No scans yet. Every scan you take is saved here on the phone.</p>
+    </div>
+    <button class="btn btn-ghost btn-block" id="clearHistBtn" type="button" data-i18n="hist.clear">Clear all saved scans</button>
+  </section>
+
+  <!-- ================= HELP VIEW ================= -->
+  <section id="view-help" class="view">
+    <h2 class="view-title" data-i18n="help.title">How to take a good photo</h2>
+    <ol class="help-steps">
+      <li><span class="help-n">1</span><div><strong data-i18n="help.s1t">One leaf, not the whole plant</strong><p data-i18n="help.s1b">Hold the leaf flat. Fill the white box with it.</p></div></li>
+      <li><span class="help-n">2</span><div><strong data-i18n="help.s2t">Stand with your back to the sun</strong><p data-i18n="help.s2b">Let your shadow fall on the leaf. Direct glare hides the spots.</p></div></li>
+      <li><span class="help-n">3</span><div><strong data-i18n="help.s3t">Come close — about 20 cm</strong><p data-i18n="help.s3b">Wait for the SHARP number to go green before you press scan.</p></div></li>
+      <li><span class="help-n">4</span><div><strong data-i18n="help.s4t">Photograph the sick leaf, not a dead one</strong><p data-i18n="help.s4b">A fully dried brown leaf tells us nothing. Pick one that is half-affected.</p></div></li>
+    </ol>
+
+    <!-- ===== FIELD GUIDE: offline differential diagnosis ===== -->
+    <h2 class="view-title" data-i18n="guide.title">Confirm it yourself — 6 field tests</h2>
+    <p class="guide-intro" data-i18n="guide.intro">The app suggests one answer. These no-equipment tests help you confirm it, or catch a look-alike — so you never spray the wrong thing.</p>
+    <div class="guide-list" id="guideList"><!-- filled by app.js --></div>
+
+    <!-- ===== FIELD CONSOLE: live on-device diagnostics ===== -->
+    <h2 class="view-title">Field console</h2>
+    <div class="console">
+      <div class="console-row">
+        <span class="console-k">On-device engine</span>
+        <span class="console-badge" id="csEngine" data-mode="loading">…</span>
+      </div>
+      <div class="console-row">
+        <span class="console-k">Recommended backend</span>
+        <span class="console-v" id="csBackend">…</span>
+      </div>
+
+      <div class="console-sub">Browser inference capability</div>
+      <div class="cap-grid" id="capGrid"><!-- filled by app.js --></div>
+
+      <div class="console-sub">Device</div>
+      <div class="console-mini" id="csDevice"><!-- filled by app.js --></div>
+
+      <div class="console-sub">Model shortlist &mdash; why MobileNetV3-Small</div>
+      <div class="model-cards" id="modelCards"><!-- filled by app.js --></div>
+      <p class="console-foot">Every badge above is feature-detected live on <em>this</em> device — nothing is hard-coded. The chosen model is the fastest that fits a low-end phone. Full numbers in <code>model/architecture.py</code>.</p>
+    </div>
+
+    <h2 class="view-title" data-i18n="help.aboutTitle">About this app</h2>
+    <div class="about-box">
+      <p data-i18n="help.about1">KrishiNetra recognises 12 leaf conditions across tomato, potato, rice, wheat, maize and cotton. It is an advisory tool, not a replacement for your Krishi Vigyan Kendra officer.</p>
+      <p class="warn" data-i18n="help.about2">Always confirm chemical names and dosage with your local agriculture officer before spraying.</p>
+      <dl class="spec">
+        <dt>Backend</dt><dd id="aboutEngine">—</dd>
+        <dt>Classes</dt><dd id="aboutClasses">—</dd>
+        <dt>Input tensor</dt><dd>1 × 224 × 224 × 3 &nbsp;float32 (NHWC)</dd>
+        <dt>Preprocess</dt><dd>grey-world WB → CLAHE(L*) → bilateral → letterbox → ImageNet norm</dd>
+        <dt>DB version</dt><dd id="aboutDb">—</dd>
+      </dl>
+      <p class="credit">Team ByteBuffers · Class XII-A · Computer Science (Python)</p>
+    </div>
+  </section>
+
+  <!-- ================= RESULT SHEET ================= -->
+  <div class="sheet-backdrop" id="sheetBackdrop" hidden></div>
+  <section class="sheet" id="resultSheet" hidden aria-live="polite">
+    <div class="sheet-grip" id="sheetGrip"></div>
+
+    <div class="sheet-scroll">
+      <!-- captured thumbnail + verdict header -->
+      <div class="verdict" id="verdict">
+        <canvas id="resultThumb" class="verdict-thumb" width="128" height="128"></canvas>
+        <div class="verdict-text">
+          <span class="verdict-crop" id="rCrop">—</span>
+          <h3 class="verdict-name" id="rName">—</h3>
+          <span class="verdict-path" id="rPathogen"></span>
+        </div>
+        <button class="speak-btn" id="speakBtn" type="button" aria-label="Read aloud">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9zM17 8a5 5 0 0 1 0 8M19.5 5.5a9 9 0 0 1 0 13"/></svg>
+        </button>
+      </div>
+
+      <!-- confidence + severity + inference time -->
+      <div class="conf-block">
+        <div class="conf-row">
+          <span class="conf-label" data-i18n="res.confidence">Confidence</span>
+          <span class="conf-value" id="rConf">—</span>
+        </div>
+        <div class="conf-bar"><div class="conf-fill" id="rConfFill"></div></div>
+        <div class="conf-meta">
+          <span class="sev" id="rSeverity">—</span>
+          <span class="ms" id="rMs">— ms</span>
+        </div>
+      </div>
+
+      <div class="unsure" id="unsureNote" hidden>
+        <strong data-i18n="res.unsureT">Not confident about this one.</strong>
+        <span data-i18n="res.unsureB">Take a closer photo of a single leaf, or show it to your KVK officer.</span>
+      </div>
+
+      <!-- how to confirm this diagnosis in the field (differential) -->
+      <div class="confirm-box" id="confirmBox" hidden>
+        <div class="confirm-head">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11l3 3L22 4M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+          <strong data-i18n="confirm.title">Confirm in the field</strong>
+        </div>
+        <div id="confirmList"></div>
+      </div>
+
+      <!-- top-3 -->
+      <details class="alts" id="altsBox">
+        <summary data-i18n="res.alts">Other possibilities the model considered</summary>
+        <ul id="altsList"></ul>
+      </details>
+
+      <!-- tabbed advice -->
+      <div class="advice">
+        <div class="advice-tabs" role="tablist">
+          <button class="atab is-active" data-tab="symptoms" role="tab" data-i18n="tab.symptoms">Signs</button>
+          <button class="atab" data-tab="organic" role="tab" data-i18n="tab.organic">Low-cost</button>
+          <button class="atab" data-tab="chemical" role="tab" data-i18n="tab.chemical">Spray</button>
+          <button class="atab" data-tab="prevention" role="tab" data-i18n="tab.prevention">Next time</button>
+        </div>
+        <ul class="advice-list" id="adviceList"></ul>
+        <p class="advice-disclaimer" id="adviceDisclaimer"></p>
+      </div>
+
+      <div class="sheet-actions">
+        <button class="btn btn-ghost" id="againBtn" type="button" data-i18n="res.again">Scan again</button>
+        <button class="btn btn-primary" id="saveBtn" type="button" data-i18n="res.save">Save</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= BOTTOM NAV ================= -->
+  <nav class="tabbar">
+    <button class="tab is-active" data-view="scan" type="button">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V4h4M20 8V4h-4M4 16v4h4M20 16v4h-4"/><circle cx="12" cy="12" r="3.2"/></svg>
+      <span data-i18n="nav.scan">Scan</span>
+    </button>
+    <button class="tab" data-view="history" type="button">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
+      <span data-i18n="nav.history">Saved</span>
+    </button>
+    <button class="tab" data-view="help" type="button">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.6 2.6 0 1 1 3.4 2.5c-.6.2-.9.8-.9 1.4v.6"/><circle cx="12" cy="17.2" r=".9" fill="currentColor"/></svg>
+      <span data-i18n="nav.help">Help</span>
+    </button>
+  </nav>
+
+  <!-- toast -->
+  <div class="toast" id="toast" hidden></div>
+</div>
+
+<script src="script.js"></script>
+</body>
+</html>
